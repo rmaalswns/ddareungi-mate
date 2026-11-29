@@ -1,0 +1,61 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    color-scheme: light;
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  body {
+    margin: 0;
+    background: #e9ece9; /* 앱 셸 바깥 배경 (모바일 프레임 느낌) */
+    color: #202720;
+    font-family: theme('fontFamily.sans');
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  /* 접근성: 키보드 포커스 표시 */
+  :focus-visible {
+    outline: 2px solid #16834a;
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    * {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+@layer components {
+  /* 앱 셸: 모바일 우선, 데스크톱에서는 가운데 정렬된 프레임 */
+  .app-shell {
+    @apply mx-auto flex min-h-screen w-full max-w-app flex-col bg-bg shadow-float;
+  }
+
+  .card {
+    @apply rounded-card bg-white p-4 shadow-card;
+  }
+
+  .pill {
+    @apply inline-flex items-center gap-1 rounded-pill px-3 py-1 text-sm font-medium;
+  }
+
+  /* 숨김 스크롤바 (가로 스크롤 영역용) */
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+}
