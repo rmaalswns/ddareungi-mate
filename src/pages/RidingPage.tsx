@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Route as RouteIcon, AlertTriangle, History, Plus, Trash2, Camera } from 'lucide-react'
 import { Segmented } from '@/components/Segmented'
@@ -9,7 +9,7 @@ import { useStations } from '@/hooks/useStations'
 import { useLocalData } from '@/hooks/useLocalData'
 import { recommendRoutes } from '@/lib/routes'
 import { getRides, getRideStats, addRide, deleteRide, RIDES_EVENT } from '@/lib/rides'
-import { getReports, addReport, deleteReport, REPORTS_EVENT, ISSUE_LABELS } from '@/lib/reports'
+import { getReports, addReport, deleteReport, syncReports, REPORTS_EVENT, ISSUE_LABELS } from '@/lib/reports'
 import { DEMO_USER_LOCATION } from '@/data/demoStations'
 import type { BikeIssue, Station } from '@/types'
 
@@ -119,6 +119,11 @@ function WeatherTab() {
 function ReportTab() {
   const { stations } = useStations()
   const [reports] = useLocalData(getReports, REPORTS_EVENT)
+
+  // 진입 시 백엔드(DynamoDB)에서 다른 기기의 신고까지 동기화
+  useEffect(() => {
+    void syncReports()
+  }, [])
   const [stationId, setStationId] = useState('')
   const [bikeNo, setBikeNo] = useState('')
   const [issue, setIssue] = useState<BikeIssue>('brake')
@@ -140,7 +145,7 @@ function ReportTab() {
       setMsg('대여소와 자전거 번호를 입력해 주세요.')
       return
     }
-    addReport({ stationId, bikeNo: bikeNo.trim(), issue, detail: detail.trim(), photoDataUrl: photo })
+    void addReport({ stationId, bikeNo: bikeNo.trim(), issue, detail: detail.trim(), photoDataUrl: photo })
     setBikeNo('')
     setDetail('')
     setPhoto(undefined)
@@ -197,7 +202,7 @@ function ReportTab() {
                         {st?.name ?? r.stationId} · 자전거 {r.bikeNo}
                       </p>
                     </div>
-                    <button type="button" onClick={() => deleteReport(r.id)} aria-label="신고 삭제" className="text-sub">
+                    <button type="button" onClick={() => void deleteReport(r.id)} aria-label="신고 삭제" className="text-sub">
                       <Trash2 size={15} />
                     </button>
                   </div>
