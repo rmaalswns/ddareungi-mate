@@ -12,10 +12,10 @@ interface SeoulRow {
   stationLongitude?: string
 }
 
+// CORS 헤더는 Function URL의 cors 설정(backend.ts)이 자동으로 붙인다.
+// 핸들러가 또 붙이면 Access-Control-Allow-Origin 값이 중복되어 브라우저가 차단하므로,
+// 여기서는 Content-Type만 설정한다.
 const CORS = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': '*',
-  'Access-Control-Allow-Methods': 'GET,OPTIONS',
   'Content-Type': 'application/json',
 }
 
