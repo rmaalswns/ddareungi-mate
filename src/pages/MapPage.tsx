@@ -1,12 +1,11 @@
 import { useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Search, X, MapPinned } from 'lucide-react'
+import { Search, X } from 'lucide-react'
 import { useStations } from '@/hooks/useStations'
 import { searchStations } from '@/lib/search'
 import { rankForRental, rankForReturn } from '@/lib/recommend'
 import { DEMO_USER_LOCATION } from '@/data/demoStations'
-import { hasMapApiKey } from '@/lib/api/config'
-import { SchematicMap } from '@/components/SchematicMap'
+import { LeafletMap } from '@/components/LeafletMap'
 import { StationCard } from '@/components/StationCard'
 import { StationDetailSheet } from '@/components/StationDetailSheet'
 import { DataSourceBadge } from '@/components/DataSourceBadge'
@@ -69,14 +68,9 @@ export default function MapPage() {
       </div>
 
       <div className="flex flex-col gap-4 p-4">
-        {/* 지도 영역 */}
-        <div className="relative h-64">
-          {!hasMapApiKey() && (
-            <span className="pill absolute right-2 top-2 z-30 bg-white/90 text-sub shadow">
-              <MapPinned size={12} /> 개략도 (지도 API 미연결)
-            </span>
-          )}
-          <SchematicMap
+        {/* 지도 영역 (Leaflet + OpenStreetMap, API 키 불필요) */}
+        <div className="relative h-72 overflow-hidden rounded-card">
+          <LeafletMap
             stations={filtered}
             center={origin}
             selectedId={selected?.stationId}
