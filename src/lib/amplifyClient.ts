@@ -9,6 +9,7 @@ import type { Schema } from '../../amplify/data/resource'
 
 let configured = false
 let seoulBikeUrl: string | undefined
+let weatherUrl: string | undefined
 let initPromise: Promise<void> | null = null
 
 // 초기화가 끝날 때까지 기다리는 용도 (중복 호출해도 같은 Promise 반환)
@@ -27,8 +28,9 @@ async function doInit(): Promise<void> {
     if (!res.ok) return
     const outputs = (await res.json()) as Record<string, unknown>
     Amplify.configure(outputs as Parameters<typeof Amplify.configure>[0])
-    const custom = (outputs as { custom?: { seoulBikeUrl?: string } }).custom
+    const custom = (outputs as { custom?: { seoulBikeUrl?: string; weatherUrl?: string } }).custom
     seoulBikeUrl = custom?.seoulBikeUrl
+    weatherUrl = custom?.weatherUrl
     configured = true
   } catch {
     configured = false
@@ -42,6 +44,11 @@ async function doInit(): Promise<void> {
 export async function getSeoulBikeUrlReady(): Promise<string | undefined> {
   await ensureAmplify()
   return seoulBikeUrl
+}
+
+export async function getWeatherUrlReady(): Promise<string | undefined> {
+  await ensureAmplify()
+  return weatherUrl
 }
 
 export function isBackendReady(): boolean {
