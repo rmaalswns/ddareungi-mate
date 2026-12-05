@@ -20,3 +20,8 @@ npm-debug.log*
 .env
 .env.*
 !.env.example
+
+# amplify (배포 시 생성되는 파일/설정은 커밋하지 않음)
+.amplify/
+amplify_outputs*
+amplifyconfiguration*
