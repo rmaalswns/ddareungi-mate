@@ -85,3 +85,33 @@ export interface Coords {
   lat: number
   lng: number
 }
+
+/** 챌린지 (기획서 11번) */
+export interface Challenge {
+  id: string
+  kind: 'distance' | 'count' | 'explore'
+  title: string
+  target: number // 목표값 (km / 회 / 방문 대여소 수)
+  unit: string // 표시 단위
+}
+
+/** 배지 (기획서 11번) */
+export interface Badge {
+  id: string
+  label: string
+  emoji: string
+  /** 획득 조건 설명 */
+  howto: string
+}
+
+/** 경로 추천 결과 (기획서 7번) */
+export interface RouteOption {
+  kind: 'shortest' | 'safe' | 'comfort'
+  label: string
+  distanceKm: number
+  durationMin: number
+  /** 경로 특성 설명 */
+  features: string[]
+  /** 데이터 기반 vs 추정 (기획서 7번: 둘을 구분) */
+  basis: 'estimated'
+}

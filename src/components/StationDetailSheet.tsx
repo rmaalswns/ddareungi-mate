@@ -1,8 +1,11 @@
-import { Bike, ParkingSquare, MapPin, Star, Navigation, X } from 'lucide-react'
+import { Bike, ParkingSquare, MapPin, Star, Navigation, X, AlertTriangle } from 'lucide-react'
 import type { Station } from '@/types'
 import { getStationStatus, STATION_STATUS_META } from '@/lib/stationStatus'
 import { formatDistance } from '@/lib/geo'
 import { useFavorites } from '@/hooks/useFavorites'
+import { getReportsByStation, REPORTS_EVENT, ISSUE_LABELS } from '@/lib/reports'
+import { useLocalData } from '@/hooks/useLocalData'
+import { useCallback } from 'react'
 
 interface Props {
   station: Station
@@ -17,6 +20,8 @@ export function StationDetailSheet({ station, distanceMeters, onClose, onDirecti
   const status = getStationStatus(station)
   const meta = STATION_STATUS_META[status]
   const fav = isFavorite(station.stationId)
+  const getReports = useCallback(() => getReportsByStation(station.stationId), [station.stationId])
+  const [reports] = useLocalData(getReports, REPORTS_EVENT)
 
   return (
     <div className="fixed inset-0 z-[80] flex items-end justify-center" role="dialog" aria-modal="true">
@@ -61,6 +66,22 @@ export function StationDetailSheet({ station, distanceMeters, onClose, onDirecti
           <Stat icon={<ParkingSquare size={18} className="text-sub" />} label="빈 거치대" value={station.emptyRacks} />
           <Stat icon={<ParkingSquare size={18} className="text-ink" />} label="전체 거치대" value={station.totalRacks} />
         </div>
+
+        {reports.length > 0 && (
+          <div className="mt-4 rounded-xl bg-warning/10 px-3 py-2">
+            <p className="flex items-center gap-1 text-sm font-semibold text-warning">
+              <AlertTriangle size={14} /> 이 대여소에 신고된 자전거가 있어요 ({reports.length})
+            </p>
+            <ul className="mt-1 space-y-0.5">
+              {reports.slice(0, 3).map((r) => (
+                <li key={r.id} className="text-xs text-warning/90">
+                  · {ISSUE_LABELS[r.issue]} (자전거 {r.bikeNo})
+                </li>
+              ))}
+            </ul>
+            <p className="mt-1 text-[10px] text-warning/70">앱 자체 신고 데이터</p>
+          </div>
+        )}
 
         <div className="mt-5 flex gap-2">
           <button

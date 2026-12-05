@@ -50,6 +50,14 @@
     @apply inline-flex items-center gap-1 rounded-pill px-3 py-1 text-sm font-medium;
   }
 
+  /* 폼 입력 공통 */
+  .input {
+    @apply w-full rounded-xl border border-black/10 bg-bg px-3 py-2 text-sm text-ink outline-none;
+  }
+  .input:focus {
+    @apply border-primary;
+  }
+
   /* 숨김 스크롤바 (가로 스크롤 영역용) */
   .no-scrollbar::-webkit-scrollbar {
     display: none;

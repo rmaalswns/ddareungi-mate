@@ -1,16 +1,375 @@
-import { ComingSoon } from '@/components/ComingSoon'
+import { useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
+import { Route as RouteIcon, AlertTriangle, History, Plus, Trash2, Camera } from 'lucide-react'
+import { Segmented } from '@/components/Segmented'
+import { BarChart } from '@/components/BarChart'
+import { WeatherCard } from '@/components/WeatherCard'
+import { SectionHeader } from '@/components/SectionHeader'
+import { useStations } from '@/hooks/useStations'
+import { useLocalData } from '@/hooks/useLocalData'
+import { recommendRoutes } from '@/lib/routes'
+import { getRides, getRideStats, addRide, deleteRide, RIDES_EVENT } from '@/lib/rides'
+import { getReports, addReport, deleteReport, REPORTS_EVENT, ISSUE_LABELS } from '@/lib/reports'
+import { DEMO_USER_LOCATION } from '@/data/demoStations'
+import type { BikeIssue, Station } from '@/types'
+
+type Tab = 'route' | 'weather' | 'report' | 'record'
+
+const TABS: { value: Tab; label: string }[] = [
+  { value: 'route', label: '경로' },
+  { value: 'weather', label: '날씨' },
+  { value: 'report', label: '신고' },
+  { value: 'record', label: '기록' },
+]
 
 export default function RidingPage() {
+  const [params, setParams] = useSearchParams()
+  const tabParam = params.get('tab')
+  const tab: Tab = (['route', 'weather', 'report', 'record'] as Tab[]).includes(tabParam as Tab)
+    ? (tabParam as Tab)
+    : 'route'
+
+  function setTab(t: Tab) {
+    const p = new URLSearchParams(params)
+    p.set('tab', t)
+    setParams(p, { replace: true })
+  }
+
   return (
-    <ComingSoon
-      title="라이딩"
-      stage="3단계"
-      planned={[
-        '안전 경로 추천 (최단/안전/편안 3종)',
-        '날씨·라이딩 환경 분석 상세',
-        '자전거 상태 신고 (유형/사진/대여소)',
-        '라이딩 기록 추가 및 조회',
-      ]}
-    />
+    <div className="flex flex-1 flex-col p-4">
+      <h1 className="mb-3 text-xl font-bold text-ink">라이딩</h1>
+      <Segmented value={tab} options={TABS} onChange={setTab} />
+      <div className="mt-4">
+        {tab === 'route' && <RouteTab />}
+        {tab === 'weather' && <WeatherTab />}
+        {tab === 'report' && <ReportTab />}
+        {tab === 'record' && <RecordTab />}
+      </div>
+    </div>
   )
+}
+
+/* ───────── 경로 (기획서 7번) ───────── */
+function RouteTab() {
+  const { stations } = useStations()
+  const [fromId, setFromId] = useState('')
+  const [toId, setToId] = useState('')
+
+  const from = stations.find((s) => s.stationId === fromId)
+  const to = stations.find((s) => s.stationId === toId)
+  const routes = useMemo(
+    () => (from && to ? recommendRoutes(from, to) : []),
+    [from, to],
+  )
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="card flex flex-col gap-3">
+        <StationSelect label="출발 대여소" stations={stations} value={fromId} onChange={setFromId} placeholder={DEMO_USER_LOCATION ? '출발지를 고르세요' : ''} />
+        <StationSelect label="도착 대여소" stations={stations} value={toId} onChange={setToId} placeholder="목적지를 고르세요" />
+      </div>
+
+      {!from || !to ? (
+        <p className="card text-sm text-sub">출발·도착 대여소를 고르면 3가지 경로를 추천해요.</p>
+      ) : (
+        <>
+          <p className="rounded-xl bg-warning/10 px-3 py-2 text-xs text-warning">
+            경로·시간·거리는 직선거리 기반 <b>추정값</b>이에요. 실제 도로·안전 정보가 확인된 값이 아닙니다.
+          </p>
+          <div className="flex flex-col gap-2">
+            {routes.map((r) => (
+              <div key={r.kind} className="card">
+                <div className="flex items-center justify-between">
+                  <h3 className="font-semibold text-ink">{r.label}</h3>
+                  <span className="text-sm text-sub">
+                    {r.distanceKm}km · 약 {r.durationMin}분
+                  </span>
+                </div>
+                <ul className="mt-2 space-y-1">
+                  {r.features.map((f, i) => (
+                    <li key={i} className="flex items-start gap-1.5 text-xs text-sub">
+                      <RouteIcon size={12} className="mt-0.5 shrink-0 text-primary" />
+                      {f}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
+    </div>
+  )
+}
+
+/* ───────── 날씨 (기획서 8번) ───────── */
+function WeatherTab() {
+  return (
+    <div className="flex flex-col gap-3">
+      <WeatherCard />
+      <p className="card text-xs text-sub">
+        날씨 데이터로 라이딩 적합도를 평가합니다. 실제 날씨 API 키가 연결되지 않으면 데모 날씨로
+        표시되며, 카드의 배지로 데모 여부를 확인할 수 있어요.
+      </p>
+    </div>
+  )
+}
+
+/* ───────── 자전거 상태 신고 (기획서 9번) ───────── */
+function ReportTab() {
+  const { stations } = useStations()
+  const [reports] = useLocalData(getReports, REPORTS_EVENT)
+  const [stationId, setStationId] = useState('')
+  const [bikeNo, setBikeNo] = useState('')
+  const [issue, setIssue] = useState<BikeIssue>('brake')
+  const [detail, setDetail] = useState('')
+  const [photo, setPhoto] = useState<string | undefined>()
+  const [msg, setMsg] = useState('')
+
+  function onPhoto(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0]
+    if (!file) return
+    const reader = new FileReader()
+    reader.onload = () => setPhoto(typeof reader.result === 'string' ? reader.result : undefined)
+    reader.readAsDataURL(file)
+  }
+
+  function submit(e: React.FormEvent) {
+    e.preventDefault()
+    if (!stationId || !bikeNo.trim()) {
+      setMsg('대여소와 자전거 번호를 입력해 주세요.')
+      return
+    }
+    addReport({ stationId, bikeNo: bikeNo.trim(), issue, detail: detail.trim(), photoDataUrl: photo })
+    setBikeNo('')
+    setDetail('')
+    setPhoto(undefined)
+    setMsg('신고가 등록되었어요. 감사합니다!')
+  }
+
+  return (
+    <div className="flex flex-col gap-4">
+      <p className="rounded-xl bg-warning/10 px-3 py-2 text-xs text-warning">
+        서울시 공식 고장 신고 시스템과는 별개인 <b>앱 자체 신고 데이터</b>예요. 다른 이용자와 공유됩니다.
+      </p>
+
+      <form className="card flex flex-col gap-3" onSubmit={submit}>
+        <StationSelect label="대여소" stations={stations} value={stationId} onChange={setStationId} placeholder="대여소를 고르세요" />
+        <Field label="자전거 번호">
+          <input value={bikeNo} onChange={(e) => setBikeNo(e.target.value)} placeholder="예: SPB-12345" className="input" />
+        </Field>
+        <Field label="문제 유형">
+          <select value={issue} onChange={(e) => setIssue(e.target.value as BikeIssue)} className="input">
+            {Object.entries(ISSUE_LABELS).map(([k, v]) => (
+              <option key={k} value={k}>{v}</option>
+            ))}
+          </select>
+        </Field>
+        <Field label="상세 설명 (선택)">
+          <textarea value={detail} onChange={(e) => setDetail(e.target.value)} rows={2} className="input" placeholder="어떤 상태인지 적어 주세요" />
+        </Field>
+        <label className="flex cursor-pointer items-center gap-2 text-sm text-primary">
+          <Camera size={16} /> 사진 첨부 (선택)
+          <input type="file" accept="image/*" onChange={onPhoto} className="hidden" />
+        </label>
+        {photo && <img src={photo} alt="첨부 미리보기" className="max-h-40 rounded-xl object-cover" />}
+        <button type="submit" className="rounded-pill bg-primary py-3 text-sm font-semibold text-white">신고 등록</button>
+        {msg && <p className="text-xs text-primary-dark">{msg}</p>}
+      </form>
+
+      <div>
+        <SectionHeader title={`신고 내역 (${reports.length})`} />
+        {reports.length === 0 ? (
+          <p className="card text-sm text-sub">아직 등록된 신고가 없어요.</p>
+        ) : (
+          <div className="flex flex-col gap-2">
+            {reports.map((r) => {
+              const st = stations.find((s) => s.stationId === r.stationId)
+              return (
+                <div key={r.id} className="card">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <p className="font-semibold text-ink">
+                        <AlertTriangle size={14} className="mr-1 inline text-warning" />
+                        {ISSUE_LABELS[r.issue]}
+                      </p>
+                      <p className="mt-0.5 text-xs text-sub">
+                        {st?.name ?? r.stationId} · 자전거 {r.bikeNo}
+                      </p>
+                    </div>
+                    <button type="button" onClick={() => deleteReport(r.id)} aria-label="신고 삭제" className="text-sub">
+                      <Trash2 size={15} />
+                    </button>
+                  </div>
+                  {r.detail && <p className="mt-2 text-sm text-ink">{r.detail}</p>}
+                  {r.photoDataUrl && <img src={r.photoDataUrl} alt="신고 사진" className="mt-2 max-h-40 rounded-xl object-cover" />}
+                </div>
+              )
+            })}
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+/* ───────── 라이딩 기록 (기획서 10번) ───────── */
+function RecordTab() {
+  const { stations } = useStations()
+  const [rides] = useLocalData(getRides, RIDES_EVENT)
+  const stats = useMemo(() => getRideStats(rides), [rides])
+  const [open, setOpen] = useState(false)
+
+  const weekly = useMemo(() => buildWeekly(rides), [rides])
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="grid grid-cols-3 gap-2 text-center">
+        <Stat label="누적 거리" value={`${stats.totalKm}`} unit="km" />
+        <Stat label="누적 횟수" value={`${stats.count}`} unit="회" />
+        <Stat label="평균 거리" value={`${stats.avgKm}`} unit="km" />
+      </div>
+
+      <div className="card">
+        <SectionHeader title="주간 라이딩 거리 (km)" />
+        <BarChart data={weekly} unit="" />
+      </div>
+
+      <button type="button" onClick={() => setOpen((v) => !v)} className="flex items-center justify-center gap-1.5 rounded-pill bg-primary py-3 text-sm font-semibold text-white">
+        <Plus size={16} /> 라이딩 기록 추가
+      </button>
+
+      {open && <RideForm stations={stations} onDone={() => setOpen(false)} />}
+
+      <div>
+        <SectionHeader title={`최근 기록 (${rides.length})`} />
+        {rides.length === 0 ? (
+          <p className="card text-sm text-sub">아직 기록이 없어요. 실제 대여 기록 API가 없으면 직접 추가할 수 있어요.</p>
+        ) : (
+          <div className="flex flex-col gap-2">
+            {rides.map((r) => (
+              <div key={r.id} className="card flex items-center justify-between">
+                <div>
+                  <p className="text-sm font-semibold text-ink">
+                    {r.fromStation || '출발'} → {r.toStation || '도착'}
+                  </p>
+                  <p className="mt-0.5 text-xs text-sub">
+                    {new Date(r.date).toLocaleDateString('ko-KR')} · {r.distanceKm}km · {r.durationMin}분 · 약 {r.calories}kcal
+                  </p>
+                </div>
+                <button type="button" onClick={() => deleteRide(r.id)} aria-label="기록 삭제" className="text-sub">
+                  <Trash2 size={15} />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+        <p className="mt-2 text-[11px] text-sub">칼로리는 거리 기반 추정값입니다.</p>
+      </div>
+
+      <div className="flex items-center gap-1 text-xs text-sub">
+        <History size={12} /> 기록은 이 기기에 저장됩니다(localStorage).
+      </div>
+    </div>
+  )
+}
+
+function RideForm({ stations, onDone }: { stations: Station[]; onDone: () => void }) {
+  const today = new Date().toISOString().slice(0, 10)
+  const [date, setDate] = useState(today)
+  const [from, setFrom] = useState('')
+  const [to, setTo] = useState('')
+  const [km, setKm] = useState('')
+  const [min, setMin] = useState('')
+  const [err, setErr] = useState('')
+
+  function submit(e: React.FormEvent) {
+    e.preventDefault()
+    const dist = parseFloat(km)
+    const dur = parseInt(min, 10)
+    if (!(dist > 0) || !(dur > 0)) {
+      setErr('거리와 시간을 0보다 큰 숫자로 입력해 주세요.')
+      return
+    }
+    addRide({ date: new Date(date).toISOString(), fromStation: from, toStation: to, distanceKm: dist, durationMin: dur })
+    onDone()
+  }
+
+  const names = stations.map((s) => s.name)
+
+  return (
+    <form className="card flex flex-col gap-3" onSubmit={submit}>
+      <Field label="날짜">
+        <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="input" />
+      </Field>
+      <Field label="출발 (선택)">
+        <input list="st-names" value={from} onChange={(e) => setFrom(e.target.value)} className="input" placeholder="대여소 이름" />
+      </Field>
+      <Field label="도착 (선택)">
+        <input list="st-names" value={to} onChange={(e) => setTo(e.target.value)} className="input" placeholder="대여소 이름" />
+      </Field>
+      <datalist id="st-names">
+        {names.map((n) => <option key={n} value={n} />)}
+      </datalist>
+      <div className="flex gap-2">
+        <Field label="거리(km)"><input inputMode="decimal" value={km} onChange={(e) => setKm(e.target.value)} className="input" placeholder="3.2" /></Field>
+        <Field label="시간(분)"><input inputMode="numeric" value={min} onChange={(e) => setMin(e.target.value)} className="input" placeholder="18" /></Field>
+      </div>
+      <button type="submit" className="rounded-pill bg-primary py-3 text-sm font-semibold text-white">저장</button>
+      {err && <p className="text-xs text-danger">{err}</p>}
+    </form>
+  )
+}
+
+/* ───────── 공용 소품 ───────── */
+function StationSelect({ label, stations, value, onChange, placeholder }: { label: string; stations: Station[]; value: string; onChange: (v: string) => void; placeholder?: string }) {
+  return (
+    <Field label={label}>
+      <select value={value} onChange={(e) => onChange(e.target.value)} className="input">
+        <option value="">{placeholder || '선택'}</option>
+        {stations.map((s) => (
+          <option key={s.stationId} value={s.stationId}>{s.name}</option>
+        ))}
+      </select>
+    </Field>
+  )
+}
+
+function Field({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <label className="flex flex-1 flex-col gap-1 text-sm">
+      <span className="font-medium text-ink">{label}</span>
+      {children}
+    </label>
+  )
+}
+
+function Stat({ label, value, unit }: { label: string; value: string; unit: string }) {
+  return (
+    <div className="card px-2 py-3">
+      <p className="text-lg font-bold leading-none text-ink">{value}<span className="text-xs font-medium text-sub"> {unit}</span></p>
+      <p className="mt-1 text-[11px] text-sub">{label}</p>
+    </div>
+  )
+}
+
+function buildWeekly(rides: { date: string; distanceKm: number }[]): { label: string; value: number }[] {
+  const now = new Date()
+  const days: { label: string; value: number }[] = []
+  const names = ['일', '월', '화', '수', '목', '금', '토']
+  for (let i = 6; i >= 0; i--) {
+    const d = new Date(now)
+    d.setDate(now.getDate() - i)
+    d.setHours(0, 0, 0, 0)
+    const next = new Date(d)
+    next.setDate(d.getDate() + 1)
+    const km = rides
+      .filter((r) => {
+        const rd = new Date(r.date)
+        return rd >= d && rd < next
+      })
+      .reduce((s, r) => s + r.distanceKm, 0)
+    days.push({ label: names[d.getDay()], value: Math.round(km * 10) / 10 })
+  }
+  return days
 }

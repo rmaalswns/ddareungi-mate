@@ -8,12 +8,17 @@ import { StationCard } from '@/components/StationCard'
 import { SectionHeader } from '@/components/SectionHeader'
 import { DataSourceBadge } from '@/components/DataSourceBadge'
 import { useStations } from '@/hooks/useStations'
+import { useLocalData } from '@/hooks/useLocalData'
 import { rankForRental } from '@/lib/recommend'
+import { getRides, getRideStats, RIDES_EVENT } from '@/lib/rides'
+import { getLevelInfo } from '@/lib/challenges'
+import { getCarbonStats } from '@/lib/carbon'
 import { DEMO_USER_LOCATION } from '@/data/demoStations'
 
 export default function HomePage() {
   const navigate = useNavigate()
   const { stations, source, loading, fallbackReason, fetchedAt } = useStations()
+  const [rides] = useLocalData(getRides, RIDES_EVENT)
 
   const ranked = useMemo(
     () => rankForRental(stations, DEMO_USER_LOCATION),
@@ -21,6 +26,9 @@ export default function HomePage() {
   )
   const topPick = ranked[0]
   const nearby = ranked.slice(0, 4)
+  const rideStats = useMemo(() => getRideStats(rides), [rides])
+  const carbon = useMemo(() => getCarbonStats(rides), [rides])
+  const level = useMemo(() => getLevelInfo(rides), [rides])
 
   return (
     <div className="flex flex-1 flex-col">
@@ -86,14 +94,21 @@ export default function HomePage() {
         </section>
 
         <section>
-          <SectionHeader title="나의 라이딩 요약" />
+          <SectionHeader
+            title="나의 라이딩 요약"
+            action={
+              <button type="button" onClick={() => navigate('/riding?tab=record')} className="text-xs font-medium text-primary">
+                라이딩 기록
+              </button>
+            }
+          />
           <div className="grid grid-cols-3 gap-2">
-            <SummaryTile icon={<BikeIcon size={18} />} label="이번 달" value="—" unit="회" />
-            <SummaryTile icon={<Leaf size={18} />} label="탄소 절감" value="—" unit="kg" />
-            <SummaryTile icon={<Trophy size={18} />} label="챌린지" value="—" unit="" />
+            <SummaryTile icon={<BikeIcon size={18} />} label="누적 횟수" value={`${rideStats.count}`} unit="회" />
+            <SummaryTile icon={<Leaf size={18} />} label="탄소 절감" value={`${carbon.savedKg}`} unit="kg" />
+            <SummaryTile icon={<Trophy size={18} />} label="레벨" value={`${level.level}`} unit="" />
           </div>
           <p className="mt-2 text-[11px] text-sub">
-            라이딩 기록·챌린지·탄소 통계는 이후 단계에서 연결됩니다. (현재 미구현)
+            라이딩 기록을 추가하면 챌린지·탄소 통계가 함께 갱신됩니다.
           </p>
         </section>
 
