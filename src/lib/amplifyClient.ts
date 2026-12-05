@@ -24,6 +24,9 @@ export async function initAmplify(): Promise<void> {
     configured = true
   } catch {
     configured = false
+  } finally {
+    // 초기화 완료를 알림 — 먼저 로딩된 화면들이 실데이터로 다시 불러올 수 있게.
+    window.dispatchEvent(new CustomEvent('amplify-ready'))
   }
 }
 
