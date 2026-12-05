@@ -8,12 +8,20 @@ import { generateClient } from 'aws-amplify/data'
 import type { Schema } from '../../amplify/data/resource'
 
 let configured = false
-let initDone = false
 let seoulBikeUrl: string | undefined
+let initPromise: Promise<void> | null = null
 
-export async function initAmplify(): Promise<void> {
-  if (initDone) return
-  initDone = true
+// 초기화가 끝날 때까지 기다리는 용도 (중복 호출해도 같은 Promise 반환)
+export function ensureAmplify(): Promise<void> {
+  if (!initPromise) initPromise = doInit()
+  return initPromise
+}
+
+export function initAmplify(): Promise<void> {
+  return ensureAmplify()
+}
+
+async function doInit(): Promise<void> {
   try {
     const res = await fetch('/amplify_outputs.json', { cache: 'no-store' })
     if (!res.ok) return
@@ -28,6 +36,12 @@ export async function initAmplify(): Promise<void> {
     // 초기화 완료를 알림 — 먼저 로딩된 화면들이 실데이터로 다시 불러올 수 있게.
     window.dispatchEvent(new CustomEvent('amplify-ready'))
   }
+}
+
+// 초기화 완료 후의 프록시 URL을 안전하게 얻는다(초기화를 기다림).
+export async function getSeoulBikeUrlReady(): Promise<string | undefined> {
+  await ensureAmplify()
+  return seoulBikeUrl
 }
 
 export function isBackendReady(): boolean {

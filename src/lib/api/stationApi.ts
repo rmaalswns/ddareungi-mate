@@ -2,7 +2,7 @@ import type { Station } from '@/types'
 import { DEMO_STATIONS } from '@/data/demoStations'
 import { API_CONFIG } from './config'
 import { fetchSeoulStations } from './seoulBikeApi'
-import { getSeoulBikeUrl } from '../amplifyClient'
+import { getSeoulBikeUrlReady } from '../amplifyClient'
 
 // 대여소 데이터 API 클라이언트 (기획서 17번)
 // 우선순위: Amplify 서울 프록시(Function URL) → AWS API 베이스(env) → 서울 API 직접 → 데모
@@ -24,7 +24,8 @@ export async function fetchStations(): Promise<StationFetchResult> {
   const fetchedAt = new Date().toISOString()
 
   // 1) Amplify 서울 프록시 Function URL (배포 후 제공). 정규화된 {stations} 반환.
-  const proxyUrl = getSeoulBikeUrl()
+  //    초기화가 끝날 때까지 기다려 URL을 확보한다(타이밍 레이스 방지).
+  const proxyUrl = await getSeoulBikeUrlReady()
   if (proxyUrl) {
     try {
       const res = await fetch(proxyUrl)
