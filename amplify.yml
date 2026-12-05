@@ -3,14 +3,16 @@ backend:
   phases:
     build:
       commands:
-        # Amplify Gen 2 백엔드 배포 (DynamoDB·Lambda·서울 프록시 생성)
-        - npm ci --cache .npm --prefer-offline
+        # Amplify Gen 2 백엔드 배포 (DynamoDB 생성)
+        # npm ci 대신 npm install 사용: aws-cdk 계열의 플랫폼별 optional 의존성이
+        # lock 파일과 어긋나 npm ci가 거부하는 문제를 피한다.
+        - npm install
         - npx ampx pipeline-deploy --branch $AWS_BRANCH --app-id $AWS_APP_ID
 frontend:
   phases:
     preBuild:
       commands:
-        - npm ci --cache .npm --prefer-offline
+        - npm install
     build:
       commands:
         # 백엔드 빌드가 생성한 설정을 public에 복사 → 배포본에서 /amplify_outputs.json 으로 접근
