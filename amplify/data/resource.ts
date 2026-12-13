@@ -15,18 +15,19 @@ const schema = a.schema({
     })
     .authorization((allow) => [allow.publicApiKey()]),
 
-  // 즐겨찾기 대여소 (기기별 구분)
-  // 나중에 로그인(Cognito) 추가 시: amplify/auth 모듈을 얹고 이 권한에
-  // allow.owner()를 더하면 기기 기반 → 사용자 기반으로 확장할 수 있다.
+  // 즐겨찾기 대여소
+  // - 비로그인: 공개 API 키 + 기기 식별자(deviceId)로 구분
+  // - 로그인: owner(계정)로 소유되어 다른 기기에서도 같은 계정이면 조회됨
   Favorite: a
     .model({
       deviceId: a.string().required(),
       stationId: a.string().required(),
     })
-    .authorization((allow) => [allow.publicApiKey()]),
+    .authorization((allow) => [allow.publicApiKey(), allow.owner()]),
 
-  // 라이딩 기록 (기기별 구분, 기획서 10번)
-  // GPS 측정·직접 입력한 라이딩을 DynamoDB에 저장해 다른 기기에서도 조회된다.
+  // 라이딩 기록 (기획서 10번)
+  // - 비로그인: 공개 API 키 + deviceId 로 구분
+  // - 로그인: owner(계정)로 소유되어 기기가 바뀌어도 같은 계정이면 조회됨
   Ride: a
     .model({
       deviceId: a.string().required(),
@@ -37,7 +38,7 @@ const schema = a.schema({
       durationMin: a.integer().required(),
       calories: a.integer().required(),
     })
-    .authorization((allow) => [allow.publicApiKey()]),
+    .authorization((allow) => [allow.publicApiKey(), allow.owner()]),
 })
 
 export type Schema = ClientSchema<typeof schema>
@@ -45,8 +46,9 @@ export type Schema = ClientSchema<typeof schema>
 export const data = defineData({
   schema,
   authorizationModes: {
+    // 기본은 공개 API 키(비로그인 사용 유지). 로그인 사용자는 userPool 모드로
+    // owner 권한 데이터를 저장·조회한다(클라이언트에서 authMode 지정).
     defaultAuthorizationMode: 'apiKey',
-    // 공개 API 키 (조회·쓰기용, 만료 30일 — 필요 시 갱신)
     apiKeyAuthorizationMode: { expiresInDays: 30 },
   },
 })

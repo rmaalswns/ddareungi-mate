@@ -1,6 +1,6 @@
 import type { RideRecord } from '@/types'
 import { readJson, writeJson, notify, uid } from './storage'
-import { whenBackendReady } from './amplifyClient'
+import { backendWithAuth } from './amplifyClient'
 import { deviceId } from './device'
 
 // 라이딩 기록 저장 (기획서 10번)
@@ -27,13 +27,17 @@ export function estimateCalories(distanceKm: number): number {
 
 // DynamoDB에서 이 기기의 라이딩 기록을 받아와 캐시 동기화 (앱 시작/기록 탭 진입 시)
 export async function syncRides(): Promise<void> {
-  const client = await whenBackendReady()
-  if (!client) return
+  const b = await backendWithAuth()
+  if (!b) return
+  const { client, authMode } = b
   try {
-    const { data } = await client.models.Ride.list({
-      filter: { deviceId: { eq: deviceId() } },
-      limit: 500,
-    })
+    // 로그인(userPool): owner 소유 기록만 자동으로 조회됨 → deviceId 필터 불필요
+    // 비로그인(apiKey): 이 기기의 기록만 보도록 deviceId로 필터
+    const { data } = await client.models.Ride.list(
+      authMode === 'userPool'
+        ? { authMode, limit: 500 }
+        : { authMode, filter: { deviceId: { eq: deviceId() } }, limit: 500 },
+    )
     const list: RideRecord[] = data.map((r) => ({
       id: r.id,
       date: r.rideDate ?? new Date().toISOString(),
@@ -63,18 +67,22 @@ export async function addRide(input: {
     calories: estimateCalories(input.distanceKm),
   }
 
-  const client = await whenBackendReady()
-  if (client) {
+  const b = await backendWithAuth()
+  if (b) {
+    const { client, authMode } = b
     try {
-      const { data } = await client.models.Ride.create({
-        deviceId: deviceId(),
-        rideDate: input.date,
-        fromStation: input.fromStation,
-        toStation: input.toStation,
-        distanceKm: input.distanceKm,
-        durationMin: input.durationMin,
-        calories: rec.calories,
-      })
+      const { data } = await client.models.Ride.create(
+        {
+          deviceId: deviceId(),
+          rideDate: input.date,
+          fromStation: input.fromStation,
+          toStation: input.toStation,
+          distanceKm: input.distanceKm,
+          durationMin: input.durationMin,
+          calories: rec.calories,
+        },
+        { authMode },
+      )
       if (data) rec.id = data.id
       cacheWrite([rec, ...getRides()])
       void syncRides()
@@ -89,10 +97,10 @@ export async function addRide(input: {
 }
 
 export async function deleteRide(id: string): Promise<void> {
-  const client = await whenBackendReady()
-  if (client) {
+  const b = await backendWithAuth()
+  if (b) {
     try {
-      await client.models.Ride.delete({ id })
+      await b.client.models.Ride.delete({ id }, { authMode: b.authMode })
     } catch {
       // 실패해도 로컬 캐시에서는 제거
     }

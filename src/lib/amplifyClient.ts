@@ -73,3 +73,28 @@ export async function whenBackendReady() {
   await ensureAmplify()
   return getClient()
 }
+
+// 현재 로그인 여부에 따라 데이터 접근 authMode를 고른다.
+// 로그인 상태면 'userPool'(owner 권한), 아니면 'apiKey'(공개·기기 기반).
+export type DataAuthMode = 'userPool' | 'apiKey'
+export async function currentAuthMode(): Promise<DataAuthMode> {
+  try {
+    const { fetchAuthSession } = await import('aws-amplify/auth')
+    const session = await fetchAuthSession()
+    return session.tokens?.idToken ? 'userPool' : 'apiKey'
+  } catch {
+    return 'apiKey'
+  }
+}
+
+// 백엔드 클라이언트 + 현재 authMode를 함께 돌려준다(쓰기/조회 경로 공용).
+export async function backendWithAuth(): Promise<{
+  client: ReturnType<typeof generateClient<Schema>>
+  authMode: DataAuthMode
+} | null> {
+  await ensureAmplify()
+  const client = getClient()
+  if (!client) return null
+  const authMode = await currentAuthMode()
+  return { client, authMode }
+}

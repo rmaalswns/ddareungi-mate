@@ -1,14 +1,17 @@
 import { defineBackend } from '@aws-amplify/backend'
 import { FunctionUrlAuthType, HttpMethod } from 'aws-cdk-lib/aws-lambda'
+import { auth } from './auth/resource'
 import { data } from './data/resource'
 import { seoulBike } from './functions/seoul-bike/resource'
 import { weather } from './functions/weather/resource'
 
 // DDareungi Mate 백엔드 (기획서 8·9·13·17번)
-// - data: DynamoDB(신고·즐겨찾기) + AppSync GraphQL (공개 API 키)
+// - auth: Cognito 이메일 로그인(선택형). 비로그인은 공개 API 키로 계속 사용 가능
+// - data: DynamoDB(신고·즐겨찾기·라이딩) + AppSync GraphQL (공개 API 키 + 로그인 owner)
 // - seoulBike: 서울 따릉이 실시간 API 프록시 (CORS 우회)
 // - weather: OpenWeatherMap 날씨 프록시 (CORS 우회)
 const backend = defineBackend({
+  auth,
   data,
   seoulBike,
   weather,

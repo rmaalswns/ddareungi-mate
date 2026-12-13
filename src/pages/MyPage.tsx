@@ -1,6 +1,11 @@
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Star, Bike, Leaf, Award, Trash2, Bell, Pencil } from 'lucide-react'
+import { Star, Bike, Leaf, Award, Trash2, Bell, Pencil, LogIn, LogOut } from 'lucide-react'
+import { useAuth } from '@/hooks/useAuth'
+import { signOutUser } from '@/lib/auth'
+import { AuthModal } from '@/components/AuthModal'
+import { syncRides } from '@/lib/rides'
+import { syncFavorites } from '@/lib/favorites'
 import { SectionHeader } from '@/components/SectionHeader'
 import { StationCard } from '@/components/StationCard'
 import { useLocalData } from '@/hooks/useLocalData'
@@ -18,6 +23,14 @@ export default function MyPage() {
   const { stations } = useStations()
   const { favorites } = useFavorites()
   const location = useUserLocation()
+  const { user, isLoggedIn } = useAuth()
+  const [authOpen, setAuthOpen] = useState(false)
+
+  async function handleLogout() {
+    await signOutUser()
+    // 로그아웃되면 다시 기기(공개) 기준으로 동기화
+    await Promise.allSettled([syncRides(), syncFavorites()])
+  }
   const [rides] = useLocalData(getRides, RIDES_EVENT)
   const [settings] = useLocalData(getSettings, SETTINGS_EVENT)
 
@@ -39,9 +52,27 @@ export default function MyPage() {
           </span>
           <div className="min-w-0 flex-1">
             <p className="truncate font-bold text-ink">{settings.nickname}</p>
-            <p className="text-xs text-sub">레벨 {level.level} · {level.xp} XP</p>
+            <p className="truncate text-xs text-sub">
+              {isLoggedIn ? user?.email : `레벨 ${level.level} · ${level.xp} XP`}
+            </p>
           </div>
           <EditNickname />
+        </div>
+
+        {/* 로그인 상태 / 버튼 (선택형 로그인) */}
+        <div className="mt-3 flex items-center justify-between rounded-xl bg-bg px-3 py-2">
+          <span className="text-xs text-sub">
+            {isLoggedIn ? '로그인됨 · 기록이 계정에 저장됩니다' : '로그인하면 다른 기기에서도 기록이 이어집니다'}
+          </span>
+          {isLoggedIn ? (
+            <button type="button" onClick={() => void handleLogout()} className="inline-flex items-center gap-1 text-xs font-semibold text-danger">
+              <LogOut size={13} /> 로그아웃
+            </button>
+          ) : (
+            <button type="button" onClick={() => setAuthOpen(true)} className="inline-flex items-center gap-1 text-xs font-semibold text-primary">
+              <LogIn size={13} /> 로그인 / 가입
+            </button>
+          )}
         </div>
         <div className="mt-4 grid grid-cols-4 gap-2 text-center">
           <Mini icon={<Bike size={15} className="text-primary" />} value={`${stats.count}`} label="횟수" />
@@ -110,10 +141,19 @@ export default function MyPage() {
           <ClearData />
           <div className="py-2 text-xs text-sub">
             <Award size={13} className="mr-1 inline" />
-            DDareungi Mate · 로그인 없이 이용 · 데이터는 이 기기에 저장
+            {isLoggedIn
+              ? 'DDareungi Mate · 로그인됨 · 데이터가 계정에 저장됩니다'
+              : 'DDareungi Mate · 로그인은 선택 · 데이터는 이 기기에 저장'}
           </div>
         </div>
       </div>
+
+      {authOpen && (
+        <AuthModal
+          onClose={() => setAuthOpen(false)}
+          onLoggedIn={() => { /* useAuth가 auth-changed로 자동 갱신 */ }}
+        />
+      )}
     </div>
   )
 }
