@@ -3,7 +3,7 @@
 // 같은 즐겨찾기를 조회할 수 있고, 아니면 localStorage로 폴백한다.
 // UI는 동기 캐시를 읽고, 쓰기/동기화는 백그라운드로 DynamoDB와 맞춘다.
 
-import { getClient, isBackendReady } from './amplifyClient'
+import { getClient, whenBackendReady } from './amplifyClient'
 import { deviceId } from './device'
 
 const KEY = 'ddm:favorites'
@@ -36,20 +36,19 @@ export function toggleFavorite(stationId: string): boolean {
   setCache(next)
 
   // 백엔드 동기화 (성공/실패와 무관하게 로컬 UI는 이미 갱신됨)
-  if (isBackendReady()) {
-    const client = getClient()
-    if (client) {
-      if (has) void removeRemote(client, stationId)
-      else void addRemote(client, stationId)
-    }
-  }
+  // 백엔드 초기화를 기다린 뒤 동기화(로드 직후 토글해도 DynamoDB에 반영되도록)
+  void (async () => {
+    const client = await whenBackendReady()
+    if (!client) return
+    if (has) void removeRemote(client, stationId)
+    else void addRemote(client, stationId)
+  })()
   return !has
 }
 
 // DynamoDB에서 이 기기의 즐겨찾기를 받아와 캐시 동기화
 export async function syncFavorites(): Promise<void> {
-  if (!isBackendReady()) return
-  const client = getClient()
+  const client = await whenBackendReady()
   if (!client) return
   try {
     const { data } = await client.models.Favorite.list({

@@ -1,6 +1,6 @@
 import type { BikeReport, BikeIssue } from '@/types'
 import { readJson, writeJson, notify, uid } from './storage'
-import { getClient, isBackendReady } from './amplifyClient'
+import { whenBackendReady } from './amplifyClient'
 
 // 자전거 상태 신고 저장/공유 (기획서 9번)
 // 백엔드(DynamoDB)가 준비되면 거기에 저장·조회해 다른 기기와 공유되고,
@@ -38,8 +38,7 @@ export function getReportsByStation(stationId: string): BikeReport[] {
 
 // DynamoDB에서 신고를 받아와 캐시 동기화 (앱 시작/신고 탭 진입 시 호출)
 export async function syncReports(): Promise<void> {
-  if (!isBackendReady()) return
-  const client = getClient()
+  const client = await whenBackendReady()
   if (!client) return
   try {
     const { data } = await client.models.BikeReport.list({ limit: 200 })
@@ -68,24 +67,22 @@ export async function addReport(input: {
 }): Promise<BikeReport> {
   const rec: BikeReport = { id: uid(), createdAt: new Date().toISOString(), ...input }
 
-  if (isBackendReady()) {
-    const client = getClient()
-    if (client) {
-      try {
-        const { data } = await client.models.BikeReport.create({
-          stationId: input.stationId,
-          bikeNo: input.bikeNo,
-          issue: input.issue,
-          detail: input.detail,
-          photoUrl: input.photoDataUrl,
-        })
-        if (data) rec.id = data.id
-        cacheWrite([rec, ...cacheRead()])
-        void syncReports()
-        return rec
-      } catch {
-        // 실패 시 localStorage 폴백
-      }
+  const client = await whenBackendReady()
+  if (client) {
+    try {
+      const { data } = await client.models.BikeReport.create({
+        stationId: input.stationId,
+        bikeNo: input.bikeNo,
+        issue: input.issue,
+        detail: input.detail,
+        photoUrl: input.photoDataUrl,
+      })
+      if (data) rec.id = data.id
+      cacheWrite([rec, ...cacheRead()])
+      void syncReports()
+      return rec
+    } catch {
+      // 실패 시 localStorage 폴백
     }
   }
 
@@ -94,14 +91,12 @@ export async function addReport(input: {
 }
 
 export async function deleteReport(id: string): Promise<void> {
-  if (isBackendReady()) {
-    const client = getClient()
-    if (client) {
-      try {
-        await client.models.BikeReport.delete({ id })
-      } catch {
-        // 실패해도 로컬 캐시에서는 제거
-      }
+  const client = await whenBackendReady()
+  if (client) {
+    try {
+      await client.models.BikeReport.delete({ id })
+    } catch {
+      // 실패해도 로컬 캐시에서는 제거
     }
   }
   cacheWrite(cacheRead().filter((r) => r.id !== id))

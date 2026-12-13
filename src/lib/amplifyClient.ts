@@ -65,3 +65,11 @@ export function getClient() {
   if (!_client) _client = generateClient<Schema>()
   return _client
 }
+
+// 초기화 완료를 기다린 뒤 백엔드 클라이언트를 돌려준다(미배포면 null).
+// 앱 로드 직후 빠르게 저장할 때 초기화가 안 끝나 localStorage로만 저장되는
+// 타이밍 문제를 막기 위해, 쓰기/동기화 경로에서 이 함수를 쓴다.
+export async function whenBackendReady() {
+  await ensureAmplify()
+  return getClient()
+}

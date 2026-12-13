@@ -1,6 +1,6 @@
 import type { RideRecord } from '@/types'
 import { readJson, writeJson, notify, uid } from './storage'
-import { getClient, isBackendReady } from './amplifyClient'
+import { whenBackendReady } from './amplifyClient'
 import { deviceId } from './device'
 
 // 라이딩 기록 저장 (기획서 10번)
@@ -27,8 +27,7 @@ export function estimateCalories(distanceKm: number): number {
 
 // DynamoDB에서 이 기기의 라이딩 기록을 받아와 캐시 동기화 (앱 시작/기록 탭 진입 시)
 export async function syncRides(): Promise<void> {
-  if (!isBackendReady()) return
-  const client = getClient()
+  const client = await whenBackendReady()
   if (!client) return
   try {
     const { data } = await client.models.Ride.list({
@@ -64,26 +63,24 @@ export async function addRide(input: {
     calories: estimateCalories(input.distanceKm),
   }
 
-  if (isBackendReady()) {
-    const client = getClient()
-    if (client) {
-      try {
-        const { data } = await client.models.Ride.create({
-          deviceId: deviceId(),
-          rideDate: input.date,
-          fromStation: input.fromStation,
-          toStation: input.toStation,
-          distanceKm: input.distanceKm,
-          durationMin: input.durationMin,
-          calories: rec.calories,
-        })
-        if (data) rec.id = data.id
-        cacheWrite([rec, ...getRides()])
-        void syncRides()
-        return rec
-      } catch {
-        // 실패 시 localStorage 폴백
-      }
+  const client = await whenBackendReady()
+  if (client) {
+    try {
+      const { data } = await client.models.Ride.create({
+        deviceId: deviceId(),
+        rideDate: input.date,
+        fromStation: input.fromStation,
+        toStation: input.toStation,
+        distanceKm: input.distanceKm,
+        durationMin: input.durationMin,
+        calories: rec.calories,
+      })
+      if (data) rec.id = data.id
+      cacheWrite([rec, ...getRides()])
+      void syncRides()
+      return rec
+    } catch {
+      // 실패 시 localStorage 폴백
     }
   }
 
@@ -92,14 +89,12 @@ export async function addRide(input: {
 }
 
 export async function deleteRide(id: string): Promise<void> {
-  if (isBackendReady()) {
-    const client = getClient()
-    if (client) {
-      try {
-        await client.models.Ride.delete({ id })
-      } catch {
-        // 실패해도 로컬 캐시에서는 제거
-      }
+  const client = await whenBackendReady()
+  if (client) {
+    try {
+      await client.models.Ride.delete({ id })
+    } catch {
+      // 실패해도 로컬 캐시에서는 제거
     }
   }
   cacheWrite(getRides().filter((r) => r.id !== id))
