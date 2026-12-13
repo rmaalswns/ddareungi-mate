@@ -4,7 +4,7 @@ import { Search, X } from 'lucide-react'
 import { useStations } from '@/hooks/useStations'
 import { searchStations } from '@/lib/search'
 import { rankForRental, rankForReturn } from '@/lib/recommend'
-import { DEMO_USER_LOCATION } from '@/data/demoStations'
+import { useUserLocation } from '@/hooks/useUserLocation'
 import { LeafletMap } from '@/components/LeafletMap'
 import { StationCard } from '@/components/StationCard'
 import { StationDetailSheet } from '@/components/StationDetailSheet'
@@ -20,7 +20,8 @@ export default function MapPage() {
   const [query, setQuery] = useState('')
   const [selected, setSelected] = useState<Station | null>(null)
 
-  const origin = DEMO_USER_LOCATION // 데모 기준 위치(실제 위치 연동은 이후 단계)
+  const location = useUserLocation()
+  const origin = location.coords // 실제 GPS 위치(허용 시) 또는 데모 위치 폴백
 
   const filtered = useMemo(() => searchStations(stations, query), [stations, query])
 

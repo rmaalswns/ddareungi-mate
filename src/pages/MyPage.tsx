@@ -11,12 +11,13 @@ import { getLevelInfo, getEarnedBadges, BADGES } from '@/lib/challenges'
 import { getCarbonStats } from '@/lib/carbon'
 import { getSettings, saveSettings, clearAllData, SETTINGS_EVENT } from '@/lib/settings'
 import { distanceMeters } from '@/lib/geo'
-import { DEMO_USER_LOCATION } from '@/data/demoStations'
+import { useUserLocation } from '@/hooks/useUserLocation'
 
 export default function MyPage() {
   const navigate = useNavigate()
   const { stations } = useStations()
   const { favorites } = useFavorites()
+  const location = useUserLocation()
   const [rides] = useLocalData(getRides, RIDES_EVENT)
   const [settings] = useLocalData(getSettings, SETTINGS_EVENT)
 
@@ -75,7 +76,7 @@ export default function MyPage() {
         ) : (
           <div className="flex flex-col gap-2">
             {favStations.map((s) => (
-              <StationCard key={s.stationId} station={s} distanceMeters={distanceMeters(DEMO_USER_LOCATION, s)} onClick={() => navigate('/map')} />
+              <StationCard key={s.stationId} station={s} distanceMeters={distanceMeters(location.coords, s)} onClick={() => navigate('/map')} />
             ))}
           </div>
         )}

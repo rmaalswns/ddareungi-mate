@@ -13,16 +13,17 @@ import { rankForRental } from '@/lib/recommend'
 import { getRides, getRideStats, RIDES_EVENT } from '@/lib/rides'
 import { getLevelInfo } from '@/lib/challenges'
 import { getCarbonStats } from '@/lib/carbon'
-import { DEMO_USER_LOCATION } from '@/data/demoStations'
+import { useUserLocation } from '@/hooks/useUserLocation'
 
 export default function HomePage() {
   const navigate = useNavigate()
   const { stations, source, loading, fallbackReason, fetchedAt } = useStations()
   const [rides] = useLocalData(getRides, RIDES_EVENT)
+  const location = useUserLocation()
 
   const ranked = useMemo(
-    () => rankForRental(stations, DEMO_USER_LOCATION),
-    [stations],
+    () => rankForRental(stations, location.coords),
+    [stations, location.coords],
   )
   const topPick = ranked[0]
   const nearby = ranked.slice(0, 4)
@@ -30,19 +31,38 @@ export default function HomePage() {
   const carbon = useMemo(() => getCarbonStats(rides), [rides])
   const level = useMemo(() => getLevelInfo(rides), [rides])
 
+  const locationLabel =
+    location.source === 'gps'
+      ? location.placeName
+        ? `${location.placeName} · GPS`
+        : '현재 위치 · GPS'
+      : location.status === 'prompting'
+        ? '위치 확인 중…'
+        : '여의도 · 데모 위치'
+
   return (
     <div className="flex flex-1 flex-col">
-      <AppHeader locationLabel="여의도 · 서울 영등포구" />
+      <AppHeader locationLabel={locationLabel} onRefresh={location.retry} />
 
       <div className="flex flex-col gap-5 p-4">
         <WeatherCard />
+
+        {(location.status === 'denied' || location.status === 'unavailable') && (
+          <button
+            type="button"
+            onClick={location.retry}
+            className="rounded-xl bg-warning/10 px-3 py-2 text-left text-xs text-warning"
+          >
+            {location.error} 탭하면 현재 위치를 다시 요청합니다.
+          </button>
+        )}
 
         <section>
           <SectionHeader title="빠른 메뉴" />
           <QuickMenu />
         </section>
 
-        {fallbackReason && (
+        {!loading && fallbackReason && (
           <p className="rounded-xl bg-warning/10 px-3 py-2 text-xs text-warning">
             {fallbackReason}
           </p>
@@ -51,7 +71,7 @@ export default function HomePage() {
         <section>
           <SectionHeader
             title="추천 대여소"
-            action={<DataSourceBadge source={source} />}
+            action={<DataSourceBadge source={source} loading={loading} />}
           />
           {loading ? (
             <div className="card h-32 animate-pulse bg-white/60" aria-busy />
@@ -82,14 +102,18 @@ export default function HomePage() {
             }
           />
           <div className="flex flex-col gap-2">
-            {nearby.map((r) => (
-              <StationCard
-                key={r.station.stationId}
-                station={r.station}
-                distanceMeters={r.distance}
-                onClick={() => navigate('/map')}
-              />
-            ))}
+            {loading
+              ? Array.from({ length: 4 }).map((_, i) => (
+                  <div key={i} className="card h-20 animate-pulse bg-white/60" aria-busy />
+                ))
+              : nearby.map((r) => (
+                  <StationCard
+                    key={r.station.stationId}
+                    station={r.station}
+                    distanceMeters={r.distance}
+                    onClick={() => navigate('/map')}
+                  />
+                ))}
           </div>
         </section>
 

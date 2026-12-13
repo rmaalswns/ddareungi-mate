@@ -1,16 +1,16 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Route as RouteIcon, AlertTriangle, History, Plus, Trash2, Camera } from 'lucide-react'
+import { Route as RouteIcon, AlertTriangle, History, Plus, Trash2, Camera, Play, Square, Pause, LocateFixed } from 'lucide-react'
 import { Segmented } from '@/components/Segmented'
 import { BarChart } from '@/components/BarChart'
 import { WeatherCard } from '@/components/WeatherCard'
 import { SectionHeader } from '@/components/SectionHeader'
 import { useStations } from '@/hooks/useStations'
 import { useLocalData } from '@/hooks/useLocalData'
+import { useRideTracker } from '@/hooks/useRideTracker'
 import { recommendRoutes } from '@/lib/routes'
 import { getRides, getRideStats, addRide, deleteRide, RIDES_EVENT } from '@/lib/rides'
 import { getReports, addReport, deleteReport, syncReports, REPORTS_EVENT, ISSUE_LABELS } from '@/lib/reports'
-import { DEMO_USER_LOCATION } from '@/data/demoStations'
 import type { BikeIssue, Station } from '@/types'
 
 type Tab = 'route' | 'weather' | 'report' | 'record'
@@ -65,7 +65,7 @@ function RouteTab() {
   return (
     <div className="flex flex-col gap-4">
       <div className="card flex flex-col gap-3">
-        <StationSelect label="출발 대여소" stations={stations} value={fromId} onChange={setFromId} placeholder={DEMO_USER_LOCATION ? '출발지를 고르세요' : ''} />
+        <StationSelect label="출발 대여소" stations={stations} value={fromId} onChange={setFromId} placeholder="출발지를 고르세요" />
         <StationSelect label="도착 대여소" stations={stations} value={toId} onChange={setToId} placeholder="목적지를 고르세요" />
       </div>
 
@@ -240,8 +240,11 @@ function RecordTab() {
         <BarChart data={weekly} unit="" />
       </div>
 
+      {/* GPS 실시간 라이딩 트래킹 */}
+      <RideTracker />
+
       <button type="button" onClick={() => setOpen((v) => !v)} className="flex items-center justify-center gap-1.5 rounded-pill bg-primary py-3 text-sm font-semibold text-white">
-        <Plus size={16} /> 라이딩 기록 추가
+        <Plus size={16} /> 직접 기록 추가
       </button>
 
       {open && <RideForm stations={stations} onDone={() => setOpen(false)} />}
@@ -275,6 +278,99 @@ function RecordTab() {
       <div className="flex items-center gap-1 text-xs text-sub">
         <History size={12} /> 기록은 이 기기에 저장됩니다(localStorage).
       </div>
+    </div>
+  )
+}
+
+/* ───────── GPS 실시간 라이딩 트래킹 ───────── */
+function RideTracker() {
+  const t = useRideTracker()
+  const [savedMsg, setSavedMsg] = useState('')
+
+  function fmtTime(sec: number) {
+    const m = Math.floor(sec / 60)
+    const s = sec % 60
+    return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`
+  }
+
+  function handleStop() {
+    const result = t.stop()
+    if (result) {
+      addRide({
+        date: new Date().toISOString(),
+        fromStation: '',
+        toStation: '',
+        distanceKm: result.distanceKm,
+        durationMin: result.durationMin,
+      })
+      setSavedMsg(`라이딩 기록 저장: ${result.distanceKm}km · ${result.durationMin}분`)
+    } else {
+      setSavedMsg('이동 거리가 거의 없어 저장하지 않았어요.')
+    }
+    t.reset()
+  }
+
+  const active = t.state === 'tracking' || t.state === 'paused'
+
+  return (
+    <div className="card flex flex-col gap-3">
+      <div className="flex items-center justify-between">
+        <h3 className="flex items-center gap-1.5 font-semibold text-ink">
+          <LocateFixed size={16} className="text-primary" /> GPS 라이딩 측정
+        </h3>
+        {active && (
+          <span className={`pill ${t.wakeLockActive ? 'bg-primary-light text-primary' : 'bg-black/5 text-sub'}`}>
+            {t.wakeLockActive ? '화면 꺼짐 방지 켜짐' : '측정 중'}
+          </span>
+        )}
+      </div>
+
+      {active ? (
+        <>
+          <div className="grid grid-cols-2 gap-2 text-center">
+            <div className="rounded-xl bg-bg px-2 py-3">
+              <p className="text-2xl font-bold leading-none text-ink">{t.distanceKm}<span className="text-xs font-medium text-sub"> km</span></p>
+              <p className="mt-1 text-[11px] text-sub">이동 거리</p>
+            </div>
+            <div className="rounded-xl bg-bg px-2 py-3">
+              <p className="text-2xl font-bold leading-none text-ink">{fmtTime(t.durationSec)}</p>
+              <p className="mt-1 text-[11px] text-sub">경과 시간</p>
+            </div>
+          </div>
+
+          <div className="flex gap-2">
+            {t.state === 'tracking' ? (
+              <button type="button" onClick={t.pause} className="flex flex-1 items-center justify-center gap-1.5 rounded-pill bg-black/5 py-3 text-sm font-semibold text-ink">
+                <Pause size={16} /> 일시정지
+              </button>
+            ) : (
+              <button type="button" onClick={t.resume} className="flex flex-1 items-center justify-center gap-1.5 rounded-pill bg-primary-light py-3 text-sm font-semibold text-primary">
+                <Play size={16} /> 다시 시작
+              </button>
+            )}
+            <button type="button" onClick={handleStop} className="flex flex-1 items-center justify-center gap-1.5 rounded-pill bg-danger py-3 text-sm font-semibold text-white">
+              <Square size={16} /> 종료·저장
+            </button>
+          </div>
+
+          <p className="text-[11px] text-sub">
+            {t.accuracyMeters != null ? `GPS 정확도 약 ${Math.round(t.accuracyMeters)}m · ` : ''}
+            화면이 꺼지거나 다른 앱으로 전환하면 측정이 멈춥니다(웹 제약). 측정 중에는 화면을 켜 두세요.
+          </p>
+        </>
+      ) : (
+        <>
+          <button type="button" onClick={t.start} className="flex items-center justify-center gap-1.5 rounded-pill bg-primary py-3 text-sm font-semibold text-white">
+            <Play size={16} /> 라이딩 시작 (GPS 측정)
+          </button>
+          <p className="text-[11px] text-sub">
+            시작하면 실제 이동 거리와 시간을 GPS로 자동 측정해 종료 시 기록으로 저장합니다. 실외에서 위치를 켜고 사용하세요.
+          </p>
+        </>
+      )}
+
+      {t.error && <p className="text-xs text-danger">{t.error}</p>}
+      {savedMsg && <p className="text-xs text-primary-dark">{savedMsg}</p>}
     </div>
   )
 }

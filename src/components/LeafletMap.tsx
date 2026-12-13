@@ -60,7 +60,8 @@ export function LeafletMap({ stations, center, selectedId, onSelect }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  // 현재 위치 마커
+  // 현재 위치 마커 + center가 바뀌면(예: GPS 위치 도착) 지도도 그쪽으로 이동
+  const prevCenterRef = useRef<Coords | null>(null)
   useEffect(() => {
     const map = mapRef.current
     if (!map) return
@@ -74,6 +75,13 @@ export function LeafletMap({ stations, center, selectedId, onSelect }: Props) {
     })
       .addTo(map)
       .bindTooltip('현재 위치')
+
+    // center가 의미 있게 바뀌면 지도 중심을 이동(최초 GPS 수신·재요청 반영)
+    const prev = prevCenterRef.current
+    const moved =
+      !prev || distanceMeters(prev, center) > 50
+    if (moved) map.setView([center.lat, center.lng], map.getZoom() || 14)
+    prevCenterRef.current = center
   }, [center])
 
   // 대여소 마커 갱신
