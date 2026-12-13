@@ -59,7 +59,7 @@ function ChallengeTab({ rides }: { rides: ReturnType<typeof getRides> }) {
 
       {rides.length === 0 && (
         <p className="rounded-xl bg-warning/10 px-3 py-2 text-xs text-warning">
-          아직 라이딩 기록이 없어요. 라이딩 탭에서 기록을 추가하면 챌린지·배지가 채워집니다(데모 데이터).
+          아직 라이딩 기록이 없어요. 라이딩 탭에서 라이딩을 측정하거나 기록을 추가하면 챌린지·배지가 채워집니다.
         </p>
       )}
 

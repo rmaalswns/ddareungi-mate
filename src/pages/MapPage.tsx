@@ -84,7 +84,7 @@ export default function MapPage() {
           <h2 className="text-base font-bold text-ink">
             {mode === 'rent' ? '빌리기 좋은 대여소' : '반납하기 좋은 대여소'}
           </h2>
-          <DataSourceBadge source={source} />
+          <DataSourceBadge source={source} loading={loading} />
         </div>
 
         {loading ? (
