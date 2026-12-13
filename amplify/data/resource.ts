@@ -24,6 +24,20 @@ const schema = a.schema({
       stationId: a.string().required(),
     })
     .authorization((allow) => [allow.publicApiKey()]),
+
+  // 라이딩 기록 (기기별 구분, 기획서 10번)
+  // GPS 측정·직접 입력한 라이딩을 DynamoDB에 저장해 다른 기기에서도 조회된다.
+  Ride: a
+    .model({
+      deviceId: a.string().required(),
+      rideDate: a.string().required(), // ISO 날짜/시각
+      fromStation: a.string(),
+      toStation: a.string(),
+      distanceKm: a.float().required(),
+      durationMin: a.integer().required(),
+      calories: a.integer().required(),
+    })
+    .authorization((allow) => [allow.publicApiKey()]),
 })
 
 export type Schema = ClientSchema<typeof schema>

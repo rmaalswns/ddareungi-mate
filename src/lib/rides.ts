@@ -1,12 +1,22 @@
 import type { RideRecord } from '@/types'
 import { readJson, writeJson, notify, uid } from './storage'
+import { getClient, isBackendReady } from './amplifyClient'
+import { deviceId } from './device'
 
-// 라이딩 기록 저장 (기획서 10번). localStorage 기반.
+// 라이딩 기록 저장 (기획서 10번)
+// 백엔드(DynamoDB)가 준비되면 기기 식별자(deviceId)로 저장·조회해 다른 기기에서도
+// 같은 기록을 볼 수 있고, 아니면 localStorage로 폴백한다.
+// UI는 동기 캐시(getRides)를 읽고, 쓰기/동기화는 백그라운드로 DynamoDB와 맞춘다.
 const KEY = 'ddm:rides'
 const EVENT = 'rides-changed'
 
 export function getRides(): RideRecord[] {
   return readJson<RideRecord[]>(KEY, []).sort((a, b) => b.date.localeCompare(a.date))
+}
+
+function cacheWrite(list: RideRecord[]) {
+  writeJson(KEY, list)
+  notify(EVENT)
 }
 
 // 거리로 칼로리 간이 추정 (기획서 10번: 추정치임을 UI에 표시)
@@ -15,27 +25,84 @@ export function estimateCalories(distanceKm: number): number {
   return Math.round(distanceKm * 30)
 }
 
-export function addRide(input: {
+// DynamoDB에서 이 기기의 라이딩 기록을 받아와 캐시 동기화 (앱 시작/기록 탭 진입 시)
+export async function syncRides(): Promise<void> {
+  if (!isBackendReady()) return
+  const client = getClient()
+  if (!client) return
+  try {
+    const { data } = await client.models.Ride.list({
+      filter: { deviceId: { eq: deviceId() } },
+      limit: 500,
+    })
+    const list: RideRecord[] = data.map((r) => ({
+      id: r.id,
+      date: r.rideDate ?? new Date().toISOString(),
+      fromStation: r.fromStation ?? '',
+      toStation: r.toStation ?? '',
+      distanceKm: r.distanceKm ?? 0,
+      durationMin: r.durationMin ?? 0,
+      calories: r.calories ?? estimateCalories(r.distanceKm ?? 0),
+    }))
+    list.sort((a, b) => b.date.localeCompare(a.date))
+    cacheWrite(list)
+  } catch {
+    // 조회 실패 시 캐시 유지
+  }
+}
+
+export async function addRide(input: {
   date: string
   fromStation: string
   toStation: string
   distanceKm: number
   durationMin: number
-}): RideRecord {
+}): Promise<RideRecord> {
   const rec: RideRecord = {
     id: uid(),
     ...input,
     calories: estimateCalories(input.distanceKm),
   }
-  const next = [rec, ...getRides()]
-  writeJson(KEY, next)
-  notify(EVENT)
+
+  if (isBackendReady()) {
+    const client = getClient()
+    if (client) {
+      try {
+        const { data } = await client.models.Ride.create({
+          deviceId: deviceId(),
+          rideDate: input.date,
+          fromStation: input.fromStation,
+          toStation: input.toStation,
+          distanceKm: input.distanceKm,
+          durationMin: input.durationMin,
+          calories: rec.calories,
+        })
+        if (data) rec.id = data.id
+        cacheWrite([rec, ...getRides()])
+        void syncRides()
+        return rec
+      } catch {
+        // 실패 시 localStorage 폴백
+      }
+    }
+  }
+
+  cacheWrite([rec, ...getRides()])
   return rec
 }
 
-export function deleteRide(id: string): void {
-  writeJson(KEY, getRides().filter((r) => r.id !== id))
-  notify(EVENT)
+export async function deleteRide(id: string): Promise<void> {
+  if (isBackendReady()) {
+    const client = getClient()
+    if (client) {
+      try {
+        await client.models.Ride.delete({ id })
+      } catch {
+        // 실패해도 로컬 캐시에서는 제거
+      }
+    }
+  }
+  cacheWrite(getRides().filter((r) => r.id !== id))
 }
 
 export interface RideStats {

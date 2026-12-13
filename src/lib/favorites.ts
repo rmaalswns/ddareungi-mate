@@ -4,20 +4,10 @@
 // UI는 동기 캐시를 읽고, 쓰기/동기화는 백그라운드로 DynamoDB와 맞춘다.
 
 import { getClient, isBackendReady } from './amplifyClient'
+import { deviceId } from './device'
 
 const KEY = 'ddm:favorites'
-const DEVICE_KEY = 'ddm:deviceId'
 const EVENT = 'favorites-changed'
-
-// 기기 식별자 (로그인 없이 기기별 즐겨찾기 구분)
-function deviceId(): string {
-  let id = localStorage.getItem(DEVICE_KEY)
-  if (!id) {
-    id = Date.now().toString(36) + Math.random().toString(36).slice(2, 10)
-    localStorage.setItem(DEVICE_KEY, id)
-  }
-  return id
-}
 
 export function getFavorites(): string[] {
   try {

@@ -10,7 +10,7 @@ import { useLocalData } from '@/hooks/useLocalData'
 import { useRideTracker } from '@/hooks/useRideTracker'
 import { searchStations } from '@/lib/search'
 import { recommendRoutes } from '@/lib/routes'
-import { getRides, getRideStats, addRide, deleteRide, RIDES_EVENT } from '@/lib/rides'
+import { getRides, getRideStats, addRide, deleteRide, syncRides, RIDES_EVENT } from '@/lib/rides'
 import { getReports, addReport, deleteReport, syncReports, REPORTS_EVENT, ISSUE_LABELS } from '@/lib/reports'
 import type { BikeIssue, Station } from '@/types'
 
@@ -226,6 +226,11 @@ function RecordTab() {
   const stats = useMemo(() => getRideStats(rides), [rides])
   const [open, setOpen] = useState(false)
 
+  // 진입 시 백엔드(DynamoDB)에서 이 기기의 라이딩 기록을 동기화
+  useEffect(() => {
+    void syncRides()
+  }, [])
+
   const weekly = useMemo(() => buildWeekly(rides), [rides])
 
   return (
@@ -266,7 +271,7 @@ function RecordTab() {
                     {new Date(r.date).toLocaleDateString('ko-KR')} · {r.distanceKm}km · {r.durationMin}분 · 약 {r.calories}kcal
                   </p>
                 </div>
-                <button type="button" onClick={() => deleteRide(r.id)} aria-label="기록 삭제" className="text-sub">
+                <button type="button" onClick={() => void deleteRide(r.id)} aria-label="기록 삭제" className="text-sub">
                   <Trash2 size={15} />
                 </button>
               </div>
@@ -297,7 +302,7 @@ function RideTracker() {
   function handleStop() {
     const result = t.stop()
     if (result) {
-      addRide({
+      void addRide({
         date: new Date().toISOString(),
         fromStation: '',
         toStation: '',
@@ -393,7 +398,7 @@ function RideForm({ stations, onDone }: { stations: Station[]; onDone: () => voi
       setErr('거리와 시간을 0보다 큰 숫자로 입력해 주세요.')
       return
     }
-    addRide({ date: new Date(date).toISOString(), fromStation: from, toStation: to, distanceKm: dist, durationMin: dur })
+    void addRide({ date: new Date(date).toISOString(), fromStation: from, toStation: to, distanceKm: dist, durationMin: dur })
     onDone()
   }
 
