@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Route as RouteIcon, AlertTriangle, History, Plus, Trash2, Camera, Play, Square, Pause, LocateFixed } from 'lucide-react'
+import { Route as RouteIcon, AlertTriangle, History, Plus, Trash2, Camera, Play, Square, Pause, LocateFixed, Search, X, Check } from 'lucide-react'
 import { Segmented } from '@/components/Segmented'
 import { BarChart } from '@/components/BarChart'
 import { WeatherCard } from '@/components/WeatherCard'
@@ -8,6 +8,7 @@ import { SectionHeader } from '@/components/SectionHeader'
 import { useStations } from '@/hooks/useStations'
 import { useLocalData } from '@/hooks/useLocalData'
 import { useRideTracker } from '@/hooks/useRideTracker'
+import { searchStations } from '@/lib/search'
 import { recommendRoutes } from '@/lib/routes'
 import { getRides, getRideStats, addRide, deleteRide, RIDES_EVENT } from '@/lib/rides'
 import { getReports, addReport, deleteReport, syncReports, REPORTS_EVENT, ISSUE_LABELS } from '@/lib/reports'
@@ -423,15 +424,96 @@ function RideForm({ stations, onDone }: { stations: Station[]; onDone: () => voi
 }
 
 /* ───────── 공용 소품 ───────── */
+// 대여소가 많아(수천 개) 드롭다운으로는 고르기 어렵다.
+// 이름·번호로 검색해 좁혀서 고르는 방식으로 제공한다.
 function StationSelect({ label, stations, value, onChange, placeholder }: { label: string; stations: Station[]; value: string; onChange: (v: string) => void; placeholder?: string }) {
+  const [query, setQuery] = useState('')
+  const [open, setOpen] = useState(false)
+
+  const selected = stations.find((s) => s.stationId === value)
+
+  const matches = useMemo(() => {
+    if (!query.trim()) return stations.slice(0, 20)
+    return searchStations(stations, query).slice(0, 20)
+  }, [stations, query])
+
+  // 이미 선택된 상태: 선택 결과 + "변경" 버튼
+  if (selected && !open) {
+    return (
+      <Field label={label}>
+        <div className="flex items-center gap-2 rounded-xl border border-black/10 bg-white px-3 py-2">
+          <Check size={15} className="shrink-0 text-primary" />
+          <span className="min-w-0 flex-1 truncate text-sm text-ink">{selected.name}</span>
+          <button
+            type="button"
+            onClick={() => { setQuery(''); setOpen(true) }}
+            className="shrink-0 text-xs font-medium text-primary"
+          >
+            변경
+          </button>
+          <button
+            type="button"
+            onClick={() => onChange('')}
+            aria-label="선택 해제"
+            className="shrink-0 text-sub"
+          >
+            <X size={15} />
+          </button>
+        </div>
+      </Field>
+    )
+  }
+
   return (
     <Field label={label}>
-      <select value={value} onChange={(e) => onChange(e.target.value)} className="input">
-        <option value="">{placeholder || '선택'}</option>
-        {stations.map((s) => (
-          <option key={s.stationId} value={s.stationId}>{s.name}</option>
-        ))}
-      </select>
+      <div className="relative">
+        <div className="flex items-center gap-2 rounded-xl border border-black/10 bg-white px-3 py-2">
+          <Search size={15} className="shrink-0 text-sub" />
+          <input
+            value={query}
+            onChange={(e) => { setQuery(e.target.value); setOpen(true) }}
+            onFocus={() => setOpen(true)}
+            placeholder={placeholder || '대여소 이름 또는 번호 검색'}
+            className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-sub"
+          />
+          {query && (
+            <button type="button" onClick={() => setQuery('')} aria-label="검색어 지우기" className="shrink-0 text-sub">
+              <X size={15} />
+            </button>
+          )}
+        </div>
+
+        {open && (
+          <div className="absolute z-20 mt-1 max-h-56 w-full overflow-y-auto rounded-xl border border-black/10 bg-white shadow-card">
+            {matches.length === 0 ? (
+              <p className="px-3 py-3 text-xs text-sub">
+                ‘{query}’에 해당하는 대여소가 없어요.
+              </p>
+            ) : (
+              <>
+                {matches.map((s) => (
+                  <button
+                    key={s.stationId}
+                    type="button"
+                    onClick={() => { onChange(s.stationId); setOpen(false); setQuery('') }}
+                    className="flex w-full flex-col items-start gap-0.5 border-b border-black/5 px-3 py-2 text-left last:border-b-0 hover:bg-primary-light/40"
+                  >
+                    <span className="text-sm text-ink">{s.name}</span>
+                    <span className="text-[11px] text-sub">
+                      {s.stationId} · 자전거 {s.bikesAvailable}대
+                    </span>
+                  </button>
+                ))}
+                {!query.trim() && stations.length > matches.length && (
+                  <p className="px-3 py-2 text-[11px] text-sub">
+                    검색어를 입력하면 더 정확히 찾을 수 있어요.
+                  </p>
+                )}
+              </>
+            )}
+          </div>
+        )}
+      </div>
     </Field>
   )
 }
