@@ -11,6 +11,25 @@ import { syncFavorites } from '@/lib/favorites'
 
 type Mode = 'signin' | 'signup' | 'confirm'
 
+// Cognito 영어 오류 메시지를 사용자 친화적인 한글로 변환
+function friendlyError(raw: string): string {
+  const m = raw || ''
+  if (/lowercase/i.test(m)) return '비밀번호에 영어 소문자를 포함해 주세요.'
+  if (/uppercase/i.test(m)) return '비밀번호에 영어 대문자를 포함해 주세요.'
+  if (/numeric|number/i.test(m)) return '비밀번호에 숫자를 포함해 주세요.'
+  if (/symbol|special/i.test(m)) return '비밀번호에 특수문자(!@#$ 등)를 포함해 주세요.'
+  if (/not long enough|at least 8|minimum length/i.test(m)) return '비밀번호는 8자 이상이어야 합니다.'
+  if (/conform with policy/i.test(m)) return '비밀번호는 8자 이상이며 영어 대문자·소문자·숫자를 포함해야 합니다.'
+  if (/UsernameExistsException|already exists|account with the given email/i.test(m)) return '이미 가입된 이메일입니다. 로그인해 주세요.'
+  if (/Incorrect username or password|NotAuthorized/i.test(m)) return '이메일 또는 비밀번호가 올바르지 않습니다.'
+  if (/User does not exist|UserNotFound/i.test(m)) return '가입되지 않은 이메일입니다. 먼저 회원가입해 주세요.'
+  if (/CodeMismatch|Invalid verification code/i.test(m)) return '인증코드가 올바르지 않습니다. 다시 확인해 주세요.'
+  if (/ExpiredCode|expired/i.test(m)) return '인증코드가 만료되었어요. 코드를 다시 받아 주세요.'
+  if (/Invalid email|valid email/i.test(m)) return '올바른 이메일 형식을 입력해 주세요.'
+  if (/LimitExceeded|limit exceeded|Attempt limit/i.test(m)) return '시도가 많아 잠시 후 다시 시도해 주세요.'
+  return m || '처리 중 오류가 발생했습니다.'
+}
+
 // 로그인/가입 모달 (선택형 로그인)
 // 가입 → 이메일 인증코드 확인 → 로그인. 로그인 성공 시 데이터를 계정 기준으로 다시 동기화.
 export function AuthModal({ onClose, onLoggedIn }: { onClose: () => void; onLoggedIn: () => void }) {
@@ -48,7 +67,7 @@ export function AuthModal({ onClose, onLoggedIn }: { onClose: () => void; onLogg
         setMsg('이메일 인증이 필요합니다. 받은 코드를 입력해 주세요.')
         reset('confirm')
       } else {
-        setErr(m)
+        setErr(friendlyError(m))
       }
     } finally {
       setBusy(false)
@@ -63,7 +82,7 @@ export function AuthModal({ onClose, onLoggedIn }: { onClose: () => void; onLogg
       setMsg('가입 확인 코드를 이메일로 보냈어요. 코드를 입력해 주세요.')
       reset('confirm')
     } catch (e2) {
-      setErr(e2 instanceof Error ? e2.message : '가입에 실패했습니다.')
+      setErr(friendlyError(e2 instanceof Error ? e2.message : '가입에 실패했습니다.'))
     } finally {
       setBusy(false)
     }
@@ -83,7 +102,7 @@ export function AuthModal({ onClose, onLoggedIn }: { onClose: () => void; onLogg
         reset('signin')
       }
     } catch (e2) {
-      setErr(e2 instanceof Error ? e2.message : '코드 확인에 실패했습니다.')
+      setErr(friendlyError(e2 instanceof Error ? e2.message : '코드 확인에 실패했습니다.'))
     } finally {
       setBusy(false)
     }
@@ -120,7 +139,10 @@ export function AuthModal({ onClose, onLoggedIn }: { onClose: () => void; onLogg
         {mode === 'signup' && (
           <form className="flex flex-col gap-3" onSubmit={handleSignUp}>
             <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="이메일" className="input" autoComplete="email" required />
-            <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="비밀번호 (8자 이상)" className="input" autoComplete="new-password" required minLength={8} />
+            <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="비밀번호" className="input" autoComplete="new-password" required minLength={8} />
+            <p className="-mt-1 text-[11px] text-sub">
+              비밀번호는 <b>8자 이상</b>, <b>영어 대문자·소문자·숫자·특수문자</b>를 모두 포함해야 해요. (예: Test1234!)
+            </p>
             <button type="submit" disabled={busy} className="rounded-pill bg-primary py-3 text-sm font-semibold text-white disabled:opacity-60">
               {busy ? '처리 중…' : '가입하고 인증코드 받기'}
             </button>
